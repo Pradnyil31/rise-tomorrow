@@ -9,17 +9,50 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(userProfileProvider).valueOrNull;
-    final user = ref.watch(authStateProvider).valueOrNull;
+    final profileAsync = ref.watch(userProfileProvider);
+    final authAsync = ref.watch(authStateProvider);
+    final profile = profileAsync.valueOrNull;
+    final user = authAsync.valueOrNull;
 
-    if (profile == null || user == null) {
+    if (authAsync.isLoading && user == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Profile')),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
 
-    final displayName = profile.displayName.isNotEmpty ? profile.displayName : 'User';
+    if (user == null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Profile'),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_rounded),
+            onPressed: () => context.pop(),
+          ),
+        ),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Not signed in', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () => context.go('/onboarding'),
+                child: const Text('Sign In'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final displayName = (profile != null && profile.displayName.isNotEmpty)
+        ? profile.displayName
+        : (user.displayName != null && user.displayName!.isNotEmpty)
+            ? user.displayName!
+            : (user.email != null && user.email!.isNotEmpty)
+                ? user.email!.split('@').first
+                : 'User';
 
     return Scaffold(
       appBar: AppBar(

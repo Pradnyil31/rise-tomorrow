@@ -30,7 +30,7 @@ class UserProfileNotifier
           if (user == null) {
             state = const AsyncValue.data(null);
           } else {
-            await _load(user.uid);
+            await _load(user);
           }
         },
         loading: () => state = const AsyncValue.loading(),
@@ -39,11 +39,26 @@ class UserProfileNotifier
     }, fireImmediately: true);
   }
 
-  Future<void> _load(String uid) async {
+  Future<void> _load(User user) async {
     state = const AsyncValue.loading();
     try {
-      final profile =
-          await _ref.read(authServiceProvider).fetchUserProfile(uid);
+      var profile =
+          await _ref.read(authServiceProvider).fetchUserProfile(user.uid);
+      if (profile == null) {
+        final fallbackName = (user.displayName != null && user.displayName!.isNotEmpty)
+            ? user.displayName!
+            : (user.email != null && user.email!.isNotEmpty)
+                ? user.email!.split('@').first
+                : 'User';
+        profile = UserProfile(
+          uid: user.uid,
+          email: user.email ?? '',
+          displayName: fallbackName,
+          userType: _ref.read(selectedUserTypeProvider),
+          createdAt: DateTime.now(),
+        );
+        await _ref.read(authServiceProvider).updateUserProfile(profile);
+      }
       state = AsyncValue.data(profile);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
