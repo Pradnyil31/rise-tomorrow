@@ -1,87 +1,96 @@
+<div align="center">
+
+<img src="assets/images/app_logo.jpg" alt="Rise Tomorrow Logo" width="110" style="border-radius: 20px;" />
+
 # Rise Tomorrow
 
 **Build a Better Version of You**
 
-![Flutter](https://img.shields.io/badge/Flutter-3.6.0%2B-02569B?logo=flutter&logoColor=white)
-![Dart](https://img.shields.io/badge/Dart-3.6.0%2B-0175C2?logo=dart&logoColor=white)
-![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%7C%20Auth%20%7C%20FCM-FFCA28?logo=firebase&logoColor=black)
-![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)
+[![Flutter](https://img.shields.io/badge/Flutter-3.6.0%2B-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
+[![Dart](https://img.shields.io/badge/Dart-3.6.0%2B-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
+[![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%7C%20Auth%20%7C%20FCM-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
+[![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com)
 
-Rise Tomorrow is a productivity application designed to blend task management, deep focus tracking, and native Android app blocking into a cohesive daily workflow. Built with Flutter and integrated with Android-native foreground and alarm/schedule services, it helps you stay focused and track your progress.
+*A productivity app built with Flutter and native Android services that combines task management, focus timers, analytics, and scheduled app blocking.*
 
----
-
-## 🚀 Key Features
-
-* **Advanced Task Management**
-  * Organize your day with high-priority flagging, tagging, and multi-step subtasks.
-  * Synced instantly across devices using Firebase Firestore.
-* **Intelligent Focus Timers**
-  * Choose between classic Countdown intervals, continuous Stopwatches, or a fully automated Pomodoro sequence.
-  * **Analytics Engine:** Timers automatically log completions to Firebase, computing daily totals, consecutive streaks, and weekly focus trends. 
-* **Native App Blocking (Android)**
-  * Take back your time by preventing access to distracting installed applications.
-  * Powered by a native Kotlin Foreground Service and Device Accessibility/Overlay configurations.
-  * **Scheduled Blocking:** Define custom schedules (days and hours) to automatically trigger App Blocking in the background using `WorkManager`, regardless of whether the app is open.
-* **Modern UI Architecture**
-  * Beautiful dark mode designs with glassmorphic elements and buttery smooth micro-animations.
-  * Implemented with cutting-edge state management (`flutter_riverpod`).
+</div>
 
 ---
 
-## 🛠 Tech Stack
+## ✨ Key Features
 
-* **Frontend:** Flutter (`sdk: ^3.6.0`, Material 3 architecture)
-* **Backend:** Firebase (Authentication, Firestore, Cloud Messaging, Analytics, Crashlytics)
-* **State Management:** Riverpod (`flutter_riverpod`)
-* **Local Storage:** Hive (`hive_flutter`) and Secure Storage
-* **Native Android:** Kotlin (Foreground Services, MethodChannels, WorkManager)
+| Feature | Description |
+| :--- | :--- |
+| **📋 Task Management** | Organize daily tasks with priorities, tags, and subtasks, synced across devices with Cloud Firestore. |
+| **⏱️ Focus Timers** | Switch between **Countdown**, **Stopwatch**, and **Pomodoro** modes with automatic session logging. |
+| **📊 Analytics & Streaks** | Track daily focus totals, consecutive streaks, and weekly productivity trends. |
+| **🛡️ Native App Blocker** | Block distracting Android apps using a native Kotlin Foreground Service, `AlarmManager`, and overlay screen. |
+| **📅 Scheduled Blocking** | Configure custom days and time windows for automatic background blocking via `WorkManager` and exact alarms. |
+| **🎨 Modern Dark UI** | Material 3 dark theme with smooth animations and Riverpod state management. |
 
 ---
 
-## ⚙️ Project Setup
+## 🛠️ Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | Flutter (`sdk: ^3.6.0`), Material 3, `go_router`, `fl_chart` |
+| **State Management** | Riverpod (`flutter_riverpod`) |
+| **Backend & Cloud** | Firebase Auth, Cloud Firestore, Cloud Messaging (FCM), Analytics, Crashlytics |
+| **Local Storage** | Hive (`hive_flutter`), `shared_preferences`, `flutter_secure_storage` |
+| **Native Android** | Kotlin (Foreground Service, `AlarmManager`, `WorkManager`, `MethodChannel`) |
+
+---
+
+## ⚙️ Getting Started
 
 ### Prerequisites
-1. Install [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.6.0+)
-2. Install [Android Studio](https://developer.android.com/studio) and SDK tools.
-3. Have a Firebase project configured with Firestore, Auth, and Analytics rules established. 
 
-### Local Run 
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) `3.6.0+`
+- [Android Studio](https://developer.android.com/studio) & Android SDK tools
+- A configured Firebase project (Auth, Firestore, FCM, Analytics)
 
-1. **Clone the repository:**
+### Installation
+
+1. **Clone the repository**
    ```bash
    git clone https://github.com/Pradnyil31/rise-tomorrow.git
    cd rise_tomorrow
    ```
 
-2. **Retrieve dependencies:**
+2. **Install dependencies**
    ```bash
    flutter pub get
    ```
 
-3. **Provide Firebase Configuration:**
-   Firebase configuration files are gitignored. Before building, add your own:
-   * Drop your `google-services.json` into `android/app/`
-   * Generate `lib/firebase_options.dart` via `flutterfire configure` (or provide your own)
-   * *(Optional, for iOS)* Include `GoogleService-Info.plist` in `ios/Runner/`
+3. **Add Firebase configuration** *(gitignored)*
+   - Place `google-services.json` in `android/app/`
+   - Generate `lib/firebase_options.dart` using `flutterfire configure`
+   - *(Optional for iOS)* Place `GoogleService-Info.plist` in `ios/Runner/`
 
-4. **Run the App:**
+4. **Run the app**
    ```bash
    flutter run
    ```
 
-5. **Run Tests & Build Release APK:**
+5. **Run tests & build release APK**
    ```bash
    flutter test
    flutter build apk --release
    ```
 
-### 📱 Android Permissions Note
-If compiling for Android and testing the **App Blocker**, grant the following permissions in Settings upon first launch:
-- Notification Permissions
-- Usage Data Access (`PACKAGE_USAGE_STATS`)
-- Display over other apps (`SYSTEM_ALERT_WINDOW`)
-- Exact Alarms (`SCHEDULE_EXACT_ALARM`) for scheduled blocking
+---
+
+## 📱 Android Permissions
+
+To use the **App Blocker** on Android, grant the following permissions on first launch:
+
+| Permission | Purpose |
+| :--- | :--- |
+| **Notifications** | Foreground service status & timer alerts |
+| **Usage Access** (`PACKAGE_USAGE_STATS`) | Detect the currently active app |
+| **Display Over Other Apps** (`SYSTEM_ALERT_WINDOW`) | Show the block overlay screen |
+| **Exact Alarms** (`SCHEDULE_EXACT_ALARM`) | Trigger scheduled blocking windows on time |
 
 ---
 
@@ -89,16 +98,16 @@ If compiling for Android and testing the **App Blocker**, grant the following pe
 
 ```text
 rise_tomorrow/
-├── android/                  # Native Android Kotlin services (AppBlockerForegroundService, AlarmReceiver, etc.)
+├── android/                  # Native Android Kotlin services, receivers, & manifest
 ├── assets/                   # Audio & image assets
 ├── lib/
 │   ├── config/               # Routes & theme configuration
 │   ├── models/               # Data models
 │   ├── providers/            # Riverpod state providers
-│   ├── screens/              # App screens (home, timer, tasks, app_blocker, analytics, settings, etc.)
-│   ├── services/             # Firebase, timer, notification, export, and app-blocking services
+│   ├── screens/              # App screens (home, timer, tasks, app_blocker, analytics, settings)
+│   ├── services/             # Firebase, timer, notification, export, & app-blocking services
 │   └── widgets/              # Reusable UI components
-├── test/                     # Unit and widget tests
+├── test/                     # Unit & widget tests
 ├── firebase.json             # Firebase CLI configuration
 ├── firestore.rules           # Firestore security rules
 └── firestore.indexes.json    # Firestore composite indexes
@@ -106,4 +115,8 @@ rise_tomorrow/
 
 ---
 
-*Rise Tomorrow - Build a Better Version of You*
+<div align="center">
+
+*Rise Tomorrow — Build a Better Version of You*
+
+</div>
