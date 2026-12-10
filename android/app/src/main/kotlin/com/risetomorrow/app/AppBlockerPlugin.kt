@@ -50,12 +50,17 @@ class AppBlockerPlugin : FlutterPlugin, MethodCallHandler {
             "startBlocking" -> {
                 val packages = call.argument<List<String>>("packages") ?: emptyList()
                 val strictMode = call.argument<Boolean>("strictMode") ?: false
-                startBlockingService(packages, strictMode)
+                val durationMinutes = call.argument<Int>("durationMinutes") ?: 0
+                startBlockingService(packages, strictMode, durationMinutes)
                 result.success(null)
             }
             "stopBlocking" -> {
-                stopBlockingService()
+                val skipLog = call.argument<Boolean>("skipLog") ?: false
+                stopBlockingService(skipLog)
                 result.success(null)
+            }
+            "consumePendingSessions" -> {
+                result.success(consumePendingSessions())
             }
             "updateSchedules" -> {
                 val schedulesJson = call.argument<String>("schedulesJson") ?: "[]"
@@ -102,13 +107,8 @@ class AppBlockerPlugin : FlutterPlugin, MethodCallHandler {
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
-    @Suppress("DEPRECATION")
     private fun isServiceRunning(): Boolean {
-        val manager = context.getSystemService(Context.ACTIVITY_SERVICE)
-                as android.app.ActivityManager
-        return manager.getRunningServices(Int.MAX_VALUE).any {
-            it.service.className == AppBlockerForegroundService::class.java.name
-        }
+        return AppBlockerForegroundService.isRunning
     }
 
     private fun hasUsageStatsPermission(): Boolean {
@@ -130,11 +130,12 @@ class AppBlockerPlugin : FlutterPlugin, MethodCallHandler {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    private fun startBlockingService(packages: List<String>, strictMode: Boolean) {
+    private fun startBlockingService(packages: List<String>, strictMode: Boolean, durationMinutes: Int = 0) {
         val intent = Intent(context, AppBlockerForegroundService::class.java).apply {
             action = AppBlockerForegroundService.ACTION_START
             putStringArrayListExtra(AppBlockerForegroundService.EXTRA_PACKAGES, ArrayList(packages))
             putExtra(AppBlockerForegroundService.EXTRA_STRICT, strictMode)
+            putExtra(AppBlockerForegroundService.EXTRA_DURATION_MINUTES, durationMinutes)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.startForegroundService(intent)
@@ -143,11 +144,80 @@ class AppBlockerPlugin : FlutterPlugin, MethodCallHandler {
         }
     }
 
-    private fun stopBlockingService() {
+    private fun stopBlockingService(skipLog: Boolean = false) {
         val intent = Intent(context, AppBlockerForegroundService::class.java).apply {
-            action = AppBlockerForegroundService.ACTION_STOP
+            action = if (skipLog) {
+                AppBlockerForegroundService.ACTION_STOP_NO_LOG
+            } else {
+                AppBlockerForegroundService.ACTION_STOP
+            }
         }
         context.startService(intent)
+    }
+
+    private fun consumePendingSessions(): List<Map<String, Any>> {
+        val prefs = AppBlockerScheduleManager.getDeviceContext(context)
+            .getSharedPreferences(AppBlockerScheduleManager.PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(AppBlockerForegroundService.KEY_PENDING_SESSIONS, "[]") ?: "[]"
+        prefs.edit().remove(AppBlockerForegroundService.KEY_PENDING_SESSIONS).apply()
+        val list = mutableListOf<Map<String, Any>>()
+        try {
+            val arr = org.json.JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                list.add(
+                    mapOf(
+                        "startMs" to obj.getLong("startMs"),
+                        "endMs" to obj.getLong("endMs"),
+                        "duration" to obj.getInt("duration"),
+                        "name" to obj.getString("name"),
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
+    private val protectedPackages = setOf(
+        "com.android.settings",
+        "com.android.systemui",
+        "com.android.phone",
+        "com.android.dialer",
+        "com.google.android.dialer",
+        "com.samsung.android.dialer",
+        "com.android.server.telecom",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.android.emergency",
+        "com.android.contacts",
+        "com.google.android.contacts",
+        "com.android.mms",
+        "com.google.android.apps.messaging",
+        "com.samsung.android.messaging",
+        "com.android.vending",
+        "com.miui.securitycenter",
+        "com.google.android.apps.restore",
+        "com.google.android.apps.pixelmigrate",
+        "com.google.android.marvin.talkback",
+        "com.android.switchaccess",
+        "com.google.android.accessibility.switchaccess",
+        "com.google.android.apps.safetyhub",
+        "com.android.camera",
+        "com.android.camera2",
+        "com.google.android.GoogleCamera",
+        "com.android.deskclock",
+        "com.google.android.deskclock",
+        "com.android.calculator2",
+        "com.google.android.calculator",
+        "com.android.documentsui",
+        "com.google.android.documentsui",
+        "com.google.android.apps.nbu.files",
+    )
+
+    private fun getDefaultLauncherPackage(): String? {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolveInfo = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        return resolveInfo?.activityInfo?.packageName
     }
 
     private fun getInstalledApps(): List<Map<String, Any>> {
@@ -159,9 +229,21 @@ class AppBlockerPlugin : FlutterPlugin, MethodCallHandler {
             @Suppress("DEPRECATION")
             pm.getInstalledApplications(flags)
         }
+        val launcherPkg = getDefaultLauncherPackage()
+
         return apps
-            .filter { pm.getLaunchIntentForPackage(it.packageName) != null } // apps with launcher icon
-            .filter { it.packageName != context.packageName } // exclude self
+            .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
+            .filter { it.packageName != context.packageName && it.packageName != launcherPkg }
+            .filter { it.packageName !in protectedPackages }
+            .filter { !it.packageName.contains("switchaccess") && !it.packageName.contains("safetyhub") }
+            .filter { info ->
+                // Allow all user-downloaded apps and safe pre-installed apps,
+                // while excluding internal com.android.* system utilities (except Chrome).
+                val isUserApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) == 0
+                val isInternalAndroid = info.packageName.startsWith("com.android.") &&
+                    info.packageName != "com.android.chrome"
+                isUserApp || !isInternalAndroid
+            }
             .mapNotNull { info ->
                 try {
                     val label = pm.getApplicationLabel(info).toString()
@@ -179,7 +261,9 @@ class AppBlockerPlugin : FlutterPlugin, MethodCallHandler {
         val bitmap = if (drawable is android.graphics.drawable.BitmapDrawable) {
             drawable.bitmap
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is android.graphics.drawable.AdaptiveIconDrawable) {
-            val bmp = android.graphics.Bitmap.createBitmap(drawable.intrinsicWidth, drawable.intrinsicHeight, android.graphics.Bitmap.Config.ARGB_8888)
+            val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 96
+            val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 96
+            val bmp = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(bmp)
             drawable.setBounds(0, 0, canvas.width, canvas.height)
             drawable.draw(canvas)

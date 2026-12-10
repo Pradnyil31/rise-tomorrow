@@ -37,7 +37,7 @@ object AppBlockerScheduleManager {
             .putString(KEY_SCHEDULES, schedulesJson)
             .putStringSet(KEY_PACKAGES, packages.toSet())
             .apply()
-        reschedule(context)
+        reschedule(context, startIfActive = true)
     }
 
     fun getBlockedPackages(context: Context): List<String> {
@@ -45,10 +45,10 @@ object AppBlockerScheduleManager {
         return prefs.getStringSet(KEY_PACKAGES, emptySet())?.toList() ?: emptyList()
     }
 
-    fun reschedule(context: Context) {
+    fun reschedule(context: Context, startIfActive: Boolean = false) {
         val prefs = getDeviceContext(context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val jsonString = prefs.getString(KEY_SCHEDULES, "[]") ?: "[]"
-        
+
         try {
             val arr = JSONArray(jsonString)
             var nextStartMs = Long.MAX_VALUE
@@ -60,52 +60,80 @@ object AppBlockerScheduleManager {
             val nowCal = Calendar.getInstance()
             // Convert Android Calendar.DAY_OF_WEEK to Flutter format (1=Mon, 7=Sun)
             val todayDay = if (nowCal.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) 7 else nowCal.get(Calendar.DAY_OF_WEEK) - 1
+            val yesterdayDay = if (todayDay == 1) 7 else todayDay - 1
 
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 if (!obj.getBoolean("isEnabled")) continue
-                
+
                 val startParts = obj.getString("startTime").split(":")
                 val endParts = obj.getString("endTime").split(":")
+                val startH = startParts[0].toInt()
+                val startM = startParts[1].toInt()
+                val endH = endParts[0].toInt()
+                val endM = endParts[1].toInt()
+                val isOvernight = (endH * 60 + endM) <= (startH * 60 + startM)
+
                 val daysArr = obj.getJSONArray("days")
                 val daysList = mutableListOf<Int>()
                 for (j in 0 until daysArr.length()) daysList.add(daysArr.getInt(j))
 
-                // Check if currently inside this block
-                if (daysList.contains(todayDay)) {
-                    val calStart = Calendar.getInstance().apply {
-                        set(Calendar.HOUR_OF_DAY, startParts[0].toInt())
-                        set(Calendar.MINUTE, startParts[1].toInt())
-                        set(Calendar.SECOND, 0)
+                val calStartToday = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, startH)
+                    set(Calendar.MINUTE, startM)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val calEndToday = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, endH)
+                    set(Calendar.MINUTE, endM)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+
+                // Check if currently inside this block (handling both same-day and overnight schedules)
+                if (!isOvernight) {
+                    if (daysList.contains(todayDay) && nowMs >= calStartToday.timeInMillis && nowMs < calEndToday.timeInMillis) {
+                        isCurrentlyInBlock = true
                     }
-                    val calEnd = Calendar.getInstance().apply {
-                        set(Calendar.HOUR_OF_DAY, endParts[0].toInt())
-                        set(Calendar.MINUTE, endParts[1].toInt())
-                        set(Calendar.SECOND, 0)
-                    }
-                    if (nowMs >= calStart.timeInMillis && nowMs < calEnd.timeInMillis) {
+                } else {
+                    if ((daysList.contains(todayDay) && nowMs >= calStartToday.timeInMillis) ||
+                        (daysList.contains(yesterdayDay) && nowMs < calEndToday.timeInMillis)
+                    ) {
                         isCurrentlyInBlock = true
                     }
                 }
 
-                // Find next occurrences globally
-                val startMs = getNextOccurrence(startParts[0].toInt(), startParts[1].toInt(), daysList)
-                val stopMs = getNextOccurrence(endParts[0].toInt(), endParts[1].toInt(), daysList)
-                
+                // Find next future occurrences
+                val startMs = getNextOccurrence(startH, startM, daysList)
+                val stopDays = if (isOvernight) daysList.map { if (it == 7) 1 else it + 1 } else daysList
+                val stopMs = getNextOccurrence(endH, endM, stopDays)
+
                 if (startMs in (nowMs + 1)..<nextStartMs) nextStartMs = startMs
                 if (stopMs in (nowMs + 1)..<nextStopMs) nextStopMs = stopMs
-                
+
                 val warnMs = startMs - (WARN_MINUTES * 60 * 1000)
                 if (warnMs in (nowMs + 1)..<nextWarnMs) nextWarnMs = warnMs
             }
 
-            // Auto-start via immediate alarm if inside a block
-            if (isCurrentlyInBlock) {
-                setAlarm(context, ACTION_START_SCHEDULE, nowMs + 1000, 100)
-            } else {
-                setAlarm(context, ACTION_START_SCHEDULE, if (nextStartMs == Long.MAX_VALUE) 0 else nextStartMs, 100)
+            // Start immediately ONLY when explicitly requested (e.g., schedule saved or device booted),
+            // never by scheduling a 1-second repeating alarm inside reschedule().
+            if (startIfActive && isCurrentlyInBlock && !AppBlockerForegroundService.isRunning) {
+                val packages = getBlockedPackages(context)
+                if (packages.isNotEmpty()) {
+                    val serviceIntent = Intent(context, AppBlockerForegroundService::class.java).apply {
+                        action = AppBlockerForegroundService.ACTION_START
+                        putStringArrayListExtra(AppBlockerForegroundService.EXTRA_PACKAGES, ArrayList(packages))
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(serviceIntent)
+                    } else {
+                        context.startService(serviceIntent)
+                    }
+                }
             }
-            
+
+            setAlarm(context, ACTION_START_SCHEDULE, if (nextStartMs == Long.MAX_VALUE) 0 else nextStartMs, 100)
             setAlarm(context, ACTION_STOP_SCHEDULE, if (nextStopMs == Long.MAX_VALUE) 0 else nextStopMs, 101)
             setAlarm(context, ACTION_WARN_SCHEDULE, if (nextWarnMs == Long.MAX_VALUE) 0 else nextWarnMs, 102)
 
@@ -120,13 +148,13 @@ object AppBlockerScheduleManager {
 
         for (d in daysOfWeek) {
             val calD = if (d == 7) Calendar.SUNDAY else d + 1
-            
+
             val cal = Calendar.getInstance()
             cal.set(Calendar.HOUR_OF_DAY, hour)
             cal.set(Calendar.MINUTE, minute)
             cal.set(Calendar.SECOND, 0)
             cal.set(Calendar.MILLISECOND, 0)
-            
+
             while (cal.get(Calendar.DAY_OF_WEEK) != calD || cal.timeInMillis <= now.timeInMillis) {
                 cal.add(Calendar.DAY_OF_YEAR, 1)
             }
@@ -147,10 +175,24 @@ object AppBlockerScheduleManager {
             return
         }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timeMs, pi)
+            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.canScheduleExactAlarms()
             } else {
-                am.setExact(AlarmManager.RTC_WAKEUP, timeMs, pi)
+                true
+            }
+            if (canExact) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timeMs, pi)
+                } else {
+                    am.setExact(AlarmManager.RTC_WAKEUP, timeMs, pi)
+                }
+            } else {
+                // Graceful fallback on Android 12+/14+ when exact alarm permission is not granted
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timeMs, pi)
+                } else {
+                    am.set(AlarmManager.RTC_WAKEUP, timeMs, pi)
+                }
             }
         } catch (e: SecurityException) {
             Log.e("AppBlocker", "Exact alarm permission missing", e)

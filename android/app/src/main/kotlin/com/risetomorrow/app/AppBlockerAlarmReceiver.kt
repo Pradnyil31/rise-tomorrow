@@ -22,6 +22,7 @@ class AppBlockerAlarmReceiver : BroadcastReceiver() {
                 val serviceIntent = Intent(context, AppBlockerForegroundService::class.java).apply {
                     action = AppBlockerForegroundService.ACTION_START
                     putStringArrayListExtra(AppBlockerForegroundService.EXTRA_PACKAGES, ArrayList(packages))
+                    putExtra(AppBlockerForegroundService.EXTRA_SESSION_NAME, "Scheduled Block")
                 }
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                     context.startForegroundService(serviceIntent)

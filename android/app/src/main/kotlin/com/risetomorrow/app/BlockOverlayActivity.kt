@@ -18,6 +18,7 @@ class BlockOverlayActivity : Activity() {
 
     companion object {
         const val EXTRA_BLOCKED_PKG = "blocked_package"
+        const val EXTRA_STRICT_MODE = "strict_mode"
         private val MOTIVATIONAL_QUOTES = listOf(
             "Stay focused. Your future self will thank you.",
             "Every distraction is a choice. Choose growth.",
@@ -43,13 +44,14 @@ class BlockOverlayActivity : Activity() {
         )
 
         val blockedPkg = intent.getStringExtra(EXTRA_BLOCKED_PKG) ?: "this app"
+        val strictMode = intent.getBooleanExtra(EXTRA_STRICT_MODE, false)
         val appName = getAppName(blockedPkg)
         val quote = MOTIVATIONAL_QUOTES.random()
 
-        setContentView(buildUI(appName, quote))
+        setContentView(buildUI(appName, blockedPkg, quote, strictMode))
     }
 
-    private fun buildUI(appName: String, quote: String): View {
+    private fun buildUI(appName: String, blockedPkg: String, quote: String, strictMode: Boolean): View {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0F172A"))
         }
@@ -120,21 +122,23 @@ class BlockOverlayActivity : Activity() {
             setOnClickListener { goHome() }
         })
 
-        root.addView(spaceView(16))
+        if (!strictMode) {
+            root.addView(spaceView(16))
 
-        // Override (5-min exception) button
-        root.addView(Button(this).apply {
-            text = "Override (5 min exception)"
-            textSize = 14f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setBackgroundColor(Color.parseColor("#1E293B"))
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                110
-            )
-            layoutParams = lp
-            setOnClickListener { allowTemporarily() }
-        })
+            // Override (5-min exception) button
+            root.addView(Button(this).apply {
+                text = "Override (5 min exception)"
+                textSize = 14f
+                setTextColor(Color.parseColor("#94A3B8"))
+                setBackgroundColor(Color.parseColor("#1E293B"))
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    110
+                )
+                layoutParams = lp
+                setOnClickListener { allowTemporarily(blockedPkg) }
+            })
+        }
 
         scroll.addView(root)
         return scroll
@@ -149,13 +153,14 @@ class BlockOverlayActivity : Activity() {
         finish()
     }
 
-    private fun allowTemporarily() {
-        // Temporarily remove package from blocked list for 5 mins
-        // This is a grace override — service continues running
+    private fun allowTemporarily(blockedPkg: String) {
+        val overrideIntent = Intent(this, AppBlockerForegroundService::class.java).apply {
+            action = AppBlockerForegroundService.ACTION_OVERRIDE
+            putExtra(AppBlockerForegroundService.EXTRA_OVERRIDE_PKG, blockedPkg)
+            putExtra(AppBlockerForegroundService.EXTRA_OVERRIDE_MINUTES, 5)
+        }
+        startService(overrideIntent)
         finish()
-        // Post a delayed re-block after 5 minutes via the service
-        // (Service will naturally start intercepting again after 5 min
-        //  unless the user stops blocking in the app)
     }
 
     private fun getAppName(packageName: String): String {
