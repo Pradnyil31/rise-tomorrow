@@ -1,7 +1,13 @@
 # Rise Tomorrow
+
 **Build a Better Version of You**
 
-Rise Tomorrow is a premium, AI-powered productivity application designed to seamlessly blend task management, deep focus tracking, and strict native app blocking to help craft the perfect daily workflow. Built on Flutter and tightly integrated with Android-native foreground and background services, Rise Tomorrow offers a comprehensive suite of tools to stay productive.
+![Flutter](https://img.shields.io/badge/Flutter-3.6.0%2B-02569B?logo=flutter&logoColor=white)
+![Dart](https://img.shields.io/badge/Dart-3.6.0%2B-0175C2?logo=dart&logoColor=white)
+![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%7C%20Auth%20%7C%20FCM-FFCA28?logo=firebase&logoColor=black)
+![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)
+
+Rise Tomorrow is a productivity application designed to blend task management, deep focus tracking, and native Android app blocking into a cohesive daily workflow. Built with Flutter and integrated with Android-native foreground and alarm/schedule services, it helps you stay focused and track your progress.
 
 ---
 
@@ -44,7 +50,7 @@ Rise Tomorrow is a premium, AI-powered productivity application designed to seam
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/your-username/rise_tomorrow.git
+   git clone https://github.com/Pradnyil31/rise-tomorrow.git
    cd rise_tomorrow
    ```
 
@@ -53,21 +59,50 @@ Rise Tomorrow is a premium, AI-powered productivity application designed to seam
    flutter pub get
    ```
 
-3. **Provide Secret Credentials:**
-   You must export your personal Firebase configuration file into the Android tier.
+3. **Provide Firebase Configuration:**
+   Firebase configuration files are gitignored. Before building, add your own:
    * Drop your `google-services.json` into `android/app/`
-   * (If testing on iOS, include your `GoogleService-Info.plist` within Xcode directory config).
+   * Generate `lib/firebase_options.dart` via `flutterfire configure` (or provide your own)
+   * *(Optional, for iOS)* Include `GoogleService-Info.plist` in `ios/Runner/`
 
 4. **Run the App:**
    ```bash
    flutter run
    ```
 
+5. **Run Tests & Build Release APK:**
+   ```bash
+   flutter test
+   flutter build apk --release
+   ```
+
 ### 📱 Android Permissions Note
-If compiling for Android and testing the **App Blocker**, you must manually grant the following permissions in Settings upon first launch:
+If compiling for Android and testing the **App Blocker**, grant the following permissions in Settings upon first launch:
 - Notification Permissions
 - Usage Data Access (`PACKAGE_USAGE_STATS`)
 - Display over other apps (`SYSTEM_ALERT_WINDOW`)
+- Exact Alarms (`SCHEDULE_EXACT_ALARM`) for scheduled blocking
+
+---
+
+## 📁 Project Structure
+
+```text
+rise_tomorrow/
+├── android/                  # Native Android Kotlin services (AppBlockerForegroundService, AlarmReceiver, etc.)
+├── assets/                   # Audio & image assets
+├── lib/
+│   ├── config/               # Routes & theme configuration
+│   ├── models/               # Data models
+│   ├── providers/            # Riverpod state providers
+│   ├── screens/              # App screens (home, timer, tasks, app_blocker, analytics, settings, etc.)
+│   ├── services/             # Firebase, timer, notification, export, and app-blocking services
+│   └── widgets/              # Reusable UI components
+├── test/                     # Unit and widget tests
+├── firebase.json             # Firebase CLI configuration
+├── firestore.rules           # Firestore security rules
+└── firestore.indexes.json    # Firestore composite indexes
+```
 
 ---
 
