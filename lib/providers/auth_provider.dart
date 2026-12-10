@@ -45,14 +45,22 @@ class UserProfileNotifier
       var profile =
           await _ref.read(authServiceProvider).fetchUserProfile(user.uid);
       if (profile == null) {
-        final fallbackName = (user.displayName != null && user.displayName!.isNotEmpty)
-            ? user.displayName!
-            : (user.email != null && user.email!.isNotEmpty)
-                ? user.email!.split('@').first
+        // Brief delay in case registration is still writing the Firestore profile
+        await Future.delayed(const Duration(milliseconds: 800));
+        profile =
+            await _ref.read(authServiceProvider).fetchUserProfile(user.uid);
+      }
+      if (profile == null) {
+        await user.reload();
+        final freshUser = FirebaseAuth.instance.currentUser ?? user;
+        final fallbackName = (freshUser.displayName != null && freshUser.displayName!.isNotEmpty)
+            ? freshUser.displayName!
+            : (freshUser.email != null && freshUser.email!.isNotEmpty)
+                ? freshUser.email!.split('@').first
                 : 'User';
         profile = UserProfile(
-          uid: user.uid,
-          email: user.email ?? '',
+          uid: freshUser.uid,
+          email: freshUser.email ?? '',
           displayName: fallbackName,
           userType: _ref.read(selectedUserTypeProvider),
           createdAt: DateTime.now(),

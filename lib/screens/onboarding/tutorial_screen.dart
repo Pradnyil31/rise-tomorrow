@@ -48,7 +48,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
       _controller.nextPage(
           duration: const Duration(milliseconds: 350), curve: Curves.easeInOut);
     } else {
-      context.go('/login');
+      context.go('/register');
     }
   }
 
@@ -70,7 +70,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   TextButton(
-                    onPressed: () => context.go('/login'),
+                    onPressed: () => context.go('/register'),
                     child: const Text('Skip',
                         style: TextStyle(color: Colors.white70)),
                   ),
