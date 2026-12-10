@@ -83,7 +83,7 @@ class ExportService {
             style: const pw.TextStyle(fontSize: 10),
           ),
           pw.SizedBox(height: 20),
-          pw.Table.fromTextArray(
+          pw.TableHelper.fromTextArray(
             headers: ['Task', 'Priority', 'Due Date', 'Status'],
             data: tasks
                 .map((t) => [

@@ -15,16 +15,36 @@ import '../screens/tasks/add_task_screen.dart';
 import '../screens/app_blocker/app_blocker_screen.dart';
 import '../screens/analytics/analytics_screen.dart';
 import '../screens/settings/settings_screen.dart';
+import '../screens/settings/help_center_screen.dart';
+import '../screens/settings/feedback_screen.dart';
+import '../screens/settings/privacy_policy_screen.dart';
 import '../screens/profile/profile_screen.dart';
+import '../screens/profile/about_us_screen.dart';
 import '../widgets/common/main_scaffold.dart';
 
+class _RouterRefreshNotifier extends ChangeNotifier {
+  _RouterRefreshNotifier(Ref ref) {
+    ref.listen(authStateProvider, (_, __) => notifyListeners());
+  }
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authStateProvider);
+  final refreshNotifier = _RouterRefreshNotifier(ref);
 
   return GoRouter(
-    initialLocation: '/onboarding',
+    // Keep the native white splash visually continuous while Firebase restores
+    // the auth session. Rendering onboarding here caused its purple gradient
+    // to flash briefly before a signed-in user was redirected to Home.
+    initialLocation: '/loading',
+    refreshListenable: refreshNotifier,
     redirect: (context, state) {
+      final authState = ref.read(authStateProvider);
+      final isLoadingRoute = state.matchedLocation == '/loading';
+      if (authState.isLoading) {
+        return isLoadingRoute ? null : '/loading';
+      }
       final isLoggedIn = authState.valueOrNull != null;
+      if (isLoadingRoute) return isLoggedIn ? '/home' : '/onboarding';
       final isOnAuth = state.matchedLocation.startsWith('/login') ||
           state.matchedLocation.startsWith('/register') ||
           state.matchedLocation.startsWith('/onboarding');
@@ -39,6 +59,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/loading',
+        builder: (ctx, _) => const Scaffold(backgroundColor: Colors.white),
+      ),
       // Onboarding
       GoRoute(
         path: '/onboarding',
@@ -69,6 +93,30 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/profile',
         builder: (ctx, _) => const ProfileScreen(),
+        routes: [
+          GoRoute(
+            path: 'about',
+            builder: (ctx, _) => const AboutUsScreen(),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/settings',
+        builder: (ctx, _) => const SettingsScreen(),
+        routes: [
+          GoRoute(
+            path: 'help',
+            builder: (ctx, _) => const HelpCenterScreen(),
+          ),
+          GoRoute(
+            path: 'feedback',
+            builder: (ctx, _) => const FeedbackScreen(),
+          ),
+          GoRoute(
+            path: 'privacy',
+            builder: (ctx, _) => const PrivacyPolicyScreen(),
+          ),
+        ],
       ),
 
       // Main shell with bottom nav
@@ -100,10 +148,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/analytics',
             builder: (ctx, _) => const AnalyticsScreen(),
-          ),
-          GoRoute(
-            path: '/settings',
-            builder: (ctx, _) => const SettingsScreen(),
           ),
         ],
       ),

@@ -12,6 +12,7 @@ class NotificationService {
 
   final fln.FlutterLocalNotificationsPlugin _plugin =
       fln.FlutterLocalNotificationsPlugin();
+  bool notificationsEnabled = true;
 
   Future<void> init() async {
     tzData.initializeTimeZones();
@@ -51,11 +52,14 @@ class NotificationService {
   ];
 
   Future<void> scheduleTaskReminder(Task task) async {
-    if (task.dueDate == null) return;
+    if (!notificationsEnabled || task.dueDate == null) return;
     final notifyAt = task.dueDate!.subtract(const Duration(minutes: 15));
     if (notifyAt.isBefore(DateTime.now())) return;
 
     final title = _motivatingTitles[task.id.hashCode.abs() % _motivatingTitles.length];
+    final androidImpl = _plugin.resolvePlatformSpecificImplementation<
+        fln.AndroidFlutterLocalNotificationsPlugin>();
+    final canExact = await androidImpl?.canScheduleExactNotifications() ?? false;
 
     await _plugin.zonedSchedule(
       task.id.hashCode,
@@ -63,7 +67,9 @@ class NotificationService {
       'Time for: ${task.title}',
       tz.TZDateTime.from(notifyAt, tz.local),
       _taskDetails(),
-      androidScheduleMode: fln.AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: canExact
+          ? fln.AndroidScheduleMode.exactAllowWhileIdle
+          : fln.AndroidScheduleMode.inexactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
           fln.UILocalNotificationDateInterpretation.absoluteTime,
     );
@@ -76,6 +82,7 @@ class NotificationService {
   // ─── Timer Complete ─────────────────────────────────────────────────────────
 
   Future<void> showTimerComplete({String title = 'Focus session complete! 🎉', String body = 'Great job! Take a well-deserved break.'}) async {
+    if (!notificationsEnabled) return;
     await _plugin.show(
       9001,
       title,

@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../config/constants.dart';
 import '../models/user_profile.dart';
 import 'fcm_service.dart';
 
@@ -34,12 +35,16 @@ class AuthService {
     );
     await cred.user!.updateDisplayName(displayName);
 
+    final suggestedMins =
+        (AppConstants.userTypeConfig[userType.key]?['suggestedFocusDuration'] as int?) ?? 25;
+
     final profile = UserProfile(
       uid: cred.user!.uid,
       email: email.trim(),
       displayName: displayName,
       userType: userType,
       createdAt: DateTime.now(),
+      settings: UserSettings(defaultFocusDuration: suggestedMins),
     );
 
     await _firestore

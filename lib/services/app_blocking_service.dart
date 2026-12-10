@@ -45,11 +45,19 @@ class AppBlockingService {
     }
   }
 
+  static final Map<String, Uint8List?> _iconCache = {};
+
+  static Uint8List? getCachedIcon(String packageName) => _iconCache[packageName];
+
   Future<Uint8List?> getAppIcon(String packageName) async {
+    if (_iconCache.containsKey(packageName)) {
+      return _iconCache[packageName];
+    }
     try {
       final result = await _channel.invokeMethod<Uint8List>('getAppIcon', {
         'package': packageName,
       });
+      _iconCache[packageName] = result;
       return result;
     } catch (_) {
       return null;
@@ -70,22 +78,35 @@ class AppBlockingService {
   Future<void> startBlocking({
     required List<String> packageNames,
     bool strictMode = false,
+    int durationMinutes = 0,
   }) async {
     try {
       await _channel.invokeMethod('startBlocking', {
         'packages': packageNames,
         'strictMode': strictMode,
+        'durationMinutes': durationMinutes,
       });
     } on PlatformException catch (e) {
       throw Exception('Could not start blocking: ${e.message}');
     }
   }
 
-  Future<void> stopBlocking() async {
+  Future<void> stopBlocking({bool skipLog = false}) async {
     try {
-      await _channel.invokeMethod('stopBlocking');
+      await _channel.invokeMethod('stopBlocking', {'skipLog': skipLog});
     } on PlatformException catch (e) {
       throw Exception('Could not stop blocking: ${e.message}');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> consumePendingSessions() async {
+    try {
+      final result = await _channel.invokeMethod<List<dynamic>>('consumePendingSessions');
+      return (result ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      return [];
     }
   }
 

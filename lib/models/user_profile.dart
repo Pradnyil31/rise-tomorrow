@@ -99,7 +99,8 @@ class UserSettings {
   final bool darkMode;
   final bool notifications;
   final bool biometricAuth;
-  final int defaultFocusDuration; // minutes
+  final int defaultFocusDuration; // minutes per session
+  final int dailyFocusGoalMinutes; // minutes per day
   final List<BlockSchedule> schedules;
 
   const UserSettings({
@@ -107,6 +108,7 @@ class UserSettings {
     this.notifications = true,
     this.biometricAuth = false,
     this.defaultFocusDuration = 25,
+    this.dailyFocusGoalMinutes = 60,
     this.schedules = const [],
   });
 
@@ -115,6 +117,7 @@ class UserSettings {
     bool? notifications,
     bool? biometricAuth,
     int? defaultFocusDuration,
+    int? dailyFocusGoalMinutes,
     List<BlockSchedule>? schedules,
   }) {
     return UserSettings(
@@ -123,6 +126,8 @@ class UserSettings {
       biometricAuth: biometricAuth ?? this.biometricAuth,
       defaultFocusDuration:
           defaultFocusDuration ?? this.defaultFocusDuration,
+      dailyFocusGoalMinutes:
+          dailyFocusGoalMinutes ?? this.dailyFocusGoalMinutes,
       schedules: schedules ?? this.schedules,
     );
   }
@@ -132,6 +137,7 @@ class UserSettings {
         'notifications': notifications,
         'biometricAuth': biometricAuth,
         'defaultFocusDuration': defaultFocusDuration,
+        'dailyFocusGoalMinutes': dailyFocusGoalMinutes,
         'schedules': schedules.map((s) => s.toJson()).toList(),
       };
 
@@ -154,6 +160,7 @@ class UserSettings {
       notifications: json['notifications'] as bool? ?? true,
       biometricAuth: json['biometricAuth'] as bool? ?? false,
       defaultFocusDuration: json['defaultFocusDuration'] as int? ?? 25,
+      dailyFocusGoalMinutes: json['dailyFocusGoalMinutes'] as int? ?? 60,
       schedules: json.containsKey('schedules')
           ? (json['schedules'] as List).map((s) => BlockSchedule.fromJson(s as Map<String, dynamic>)).toList()
           : defaultSchedules,
@@ -169,6 +176,9 @@ class UserProfile {
   final DateTime createdAt;
   final UserSettings settings;
   final String subscription; // 'free' | 'premium'
+  final int lifetimeFocusMinutes;
+  final int lifetimeSessions;
+  final List<String> unlockedBadges;
 
   const UserProfile({
     required this.uid,
@@ -178,6 +188,9 @@ class UserProfile {
     required this.createdAt,
     this.settings = const UserSettings(),
     this.subscription = 'free',
+    this.lifetimeFocusMinutes = 0,
+    this.lifetimeSessions = 0,
+    this.unlockedBadges = const [],
   });
 
   UserProfile copyWith({
@@ -185,6 +198,9 @@ class UserProfile {
     UserType? userType,
     UserSettings? settings,
     String? subscription,
+    int? lifetimeFocusMinutes,
+    int? lifetimeSessions,
+    List<String>? unlockedBadges,
   }) {
     return UserProfile(
       uid: uid,
@@ -194,6 +210,9 @@ class UserProfile {
       createdAt: createdAt,
       settings: settings ?? this.settings,
       subscription: subscription ?? this.subscription,
+      lifetimeFocusMinutes: lifetimeFocusMinutes ?? this.lifetimeFocusMinutes,
+      lifetimeSessions: lifetimeSessions ?? this.lifetimeSessions,
+      unlockedBadges: unlockedBadges ?? this.unlockedBadges,
     );
   }
 
@@ -205,6 +224,9 @@ class UserProfile {
         'createdAt': createdAt.toIso8601String(),
         'settings': settings.toJson(),
         'subscription': subscription,
+        'lifetimeFocusMinutes': lifetimeFocusMinutes,
+        'lifetimeSessions': lifetimeSessions,
+        'unlockedBadges': unlockedBadges,
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -228,6 +250,9 @@ class UserProfile {
       settings: UserSettings.fromJson(
           (json['settings'] as Map<String, dynamic>?) ?? {}),
       subscription: json['subscription'] as String? ?? 'free',
+      lifetimeFocusMinutes: json['lifetimeFocusMinutes'] as int? ?? 0,
+      lifetimeSessions: json['lifetimeSessions'] as int? ?? 0,
+      unlockedBadges: List<String>.from(json['unlockedBadges'] ?? []),
     );
   }
 }

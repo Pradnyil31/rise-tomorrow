@@ -8,12 +8,15 @@ import 'notification_service.dart';
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('[FCM] Background message: ${message.messageId}');
-  // Firebase is already initialised when this is called by the system.
-  // Show a local notification so the user sees it even in background.
-  await NotificationService().showTimerComplete(
-    title: message.notification?.title ?? 'Rise Tomorrow',
-    body: message.notification?.body ?? '',
-  );
+  // If FCM already includes a notification payload, the OS displays it automatically.
+  // Only show a local notification for data-only messages after initializing the plugin.
+  if (message.notification == null && message.data.isNotEmpty) {
+    await NotificationService().init();
+    await NotificationService().showTimerComplete(
+      title: message.data['title']?.toString() ?? 'Rise Tomorrow',
+      body: message.data['body']?.toString() ?? '',
+    );
+  }
 }
 
 class FcmService {

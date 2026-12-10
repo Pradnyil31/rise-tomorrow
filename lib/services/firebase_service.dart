@@ -45,6 +45,19 @@ class FirebaseService {
 
   Future<void> saveFocusSession(FocusSession session) async {
     await _sessionsCol().doc(session.id).set(session.toJson());
+    if (session.userId.isNotEmpty) {
+      await _db.collection('users').doc(session.userId).set({
+        'lifetimeFocusMinutes': FieldValue.increment(session.actualDuration),
+        'lifetimeSessions': FieldValue.increment(1),
+      }, SetOptions(merge: true));
+    }
+  }
+
+  Future<void> unlockBadges(String uid, List<String> badgeIds) async {
+    if (badgeIds.isEmpty) return;
+    await _db.collection('users').doc(uid).set({
+      'unlockedBadges': FieldValue.arrayUnion(badgeIds),
+    }, SetOptions(merge: true));
   }
 
   Stream<List<FocusSession>> watchSessions(String userId,

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import '../models/focus_session.dart';
 
 // ─── Stopwatch Service ────────────────────────────────────────────────────────
 
@@ -15,7 +14,8 @@ class StopwatchService extends ChangeNotifier {
 
   void start() {
     _sw.start();
-    _ticker = Timer.periodic(const Duration(milliseconds: 33), (_) {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(milliseconds: 50), (_) {
       notifyListeners();
     });
     notifyListeners();
@@ -68,6 +68,7 @@ class CountdownTimerService extends ChangeNotifier {
   int _remainingSeconds = 25 * 60;
   TimerPhase _phase = TimerPhase.idle;
   Timer? _timer;
+  DateTime? _targetEndTime;
   void Function(int durationMins)? onSessionCompleted;
 
   int get totalSeconds => _totalSeconds;
@@ -80,18 +81,26 @@ class CountdownTimerService extends ChangeNotifier {
     if (_phase == TimerPhase.running) return;
     _totalSeconds = minutes * 60;
     _remainingSeconds = _totalSeconds;
+    _targetEndTime = null;
     _phase = TimerPhase.idle;
     notifyListeners();
   }
 
   void start() {
-    if (_phase == TimerPhase.completed) return;
+    if (_phase == TimerPhase.completed || _phase == TimerPhase.running) return;
     _phase = TimerPhase.running;
+    _targetEndTime = DateTime.now().add(Duration(seconds: _remainingSeconds));
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_remainingSeconds > 0) {
-        _remainingSeconds--;
+      final end = _targetEndTime;
+      if (end == null) return;
+      final secsLeft = (end.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+      if (secsLeft > 0) {
+        _remainingSeconds = secsLeft;
         notifyListeners();
       } else {
+        _remainingSeconds = 0;
+        _targetEndTime = null;
         _timer?.cancel();
         _phase = TimerPhase.completed;
         onSessionCompleted?.call(_totalSeconds ~/ 60);
@@ -102,6 +111,11 @@ class CountdownTimerService extends ChangeNotifier {
   }
 
   void pause() {
+    if (_targetEndTime != null) {
+      final secsLeft = (_targetEndTime!.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+      _remainingSeconds = secsLeft > 0 ? secsLeft : 0;
+      _targetEndTime = null;
+    }
     _timer?.cancel();
     _phase = TimerPhase.paused;
     notifyListeners();
@@ -109,6 +123,7 @@ class CountdownTimerService extends ChangeNotifier {
 
   void reset() {
     _timer?.cancel();
+    _targetEndTime = null;
     _remainingSeconds = _totalSeconds;
     _phase = TimerPhase.idle;
     notifyListeners();
@@ -136,6 +151,7 @@ class PomodoroService extends ChangeNotifier {
   int _remainingSeconds = 25 * 60;
   TimerPhase _timerPhase = TimerPhase.idle;
   Timer? _timer;
+  DateTime? _targetEndTime;
   void Function(int durationMins, PomodoroPhase phase)? onSessionCompleted;
 
   PomodoroPhase get phase => _phase;
@@ -158,11 +174,17 @@ class PomodoroService extends ChangeNotifier {
   void start() {
     if (_timerPhase == TimerPhase.running) return;
     _timerPhase = TimerPhase.running;
+    _targetEndTime = DateTime.now().add(Duration(seconds: _remainingSeconds));
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_remainingSeconds > 0) {
-        _remainingSeconds--;
+      final end = _targetEndTime;
+      if (end == null) return;
+      final secsLeft = (end.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+      if (secsLeft > 0) {
+        _remainingSeconds = secsLeft;
         notifyListeners();
       } else {
+        _targetEndTime = null;
         _completePhase();
       }
     });
@@ -196,6 +218,11 @@ class PomodoroService extends ChangeNotifier {
   }
 
   void pause() {
+    if (_targetEndTime != null) {
+      final secsLeft = (_targetEndTime!.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+      _remainingSeconds = secsLeft > 0 ? secsLeft : 0;
+      _targetEndTime = null;
+    }
     _timer?.cancel();
     _timerPhase = TimerPhase.paused;
     notifyListeners();
