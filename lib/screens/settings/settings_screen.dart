@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../config/theme.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/common/daily_goal_dialog.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -25,7 +26,7 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   CircleAvatar(
                     radius: 30,
-                    backgroundColor: AppColors.primary.withOpacity(0.1),
+                    backgroundColor: AppColors.primary.withValues(alpha: 0.1),
                     child: Text(
                       user.displayName.isNotEmpty ? user.displayName[0].toUpperCase() : '?',
                       style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: AppColors.primary),
@@ -53,32 +54,29 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Dark Mode'),
             secondary: const Icon(Icons.dark_mode_outlined),
             value: settings.darkMode,
-            activeColor: AppColors.primary,
+            activeThumbColor: AppColors.primary,
             onChanged: (_) => ref.read(settingsProvider.notifier).toggleDarkMode(),
           ),
           SwitchListTile(
             title: const Text('App Notifications'),
             secondary: const Icon(Icons.notifications_outlined),
             value: settings.notifications,
-            activeColor: AppColors.primary,
+            activeThumbColor: AppColors.primary,
             onChanged: (_) => ref.read(settingsProvider.notifier).toggleNotifications(),
-          ),
-          SwitchListTile(
-            title: const Text('Biometric Authentication'),
-            subtitle: const Text('Require Face ID / Touch ID to open'),
-            secondary: const Icon(Icons.fingerprint_rounded),
-            value: settings.biometricAuth,
-            activeColor: AppColors.primary,
-            onChanged: (_) => ref.read(settingsProvider.notifier).toggleBiometric(),
           ),
           ListTile(
             title: const Text('Default Focus Duration'),
             subtitle: Text('${settings.defaultFocusDuration} minutes'),
             leading: const Icon(Icons.timer_outlined),
             trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () {
-              // Show picker dialog
-            },
+            onTap: () => _showDurationPicker(context, ref, settings.defaultFocusDuration),
+          ),
+          ListTile(
+            title: const Text('Daily Focus Goal'),
+            subtitle: Text('${settings.dailyFocusGoalMinutes} minutes per day'),
+            leading: const Icon(Icons.flag_outlined),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => showDailyFocusGoalDialog(context, ref, settings.dailyFocusGoalMinutes),
           ),
           const Divider(),
 
@@ -87,17 +85,20 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             title: const Text('Help Center'),
             leading: const Icon(Icons.help_outline_rounded),
-            onTap: () {},
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/settings/help'),
           ),
           ListTile(
             title: const Text('Submit Feedback'),
             leading: const Icon(Icons.feedback_outlined),
-            onTap: () {},
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/settings/feedback'),
           ),
           ListTile(
             title: const Text('Privacy Policy'),
             leading: const Icon(Icons.shield_outlined),
-            onTap: () {},
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/settings/privacy'),
           ),
           const Divider(),
 
@@ -146,4 +147,30 @@ class _SectionHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+void _showDurationPicker(BuildContext context, WidgetRef ref, int current) {
+  const options = [15, 25, 45, 60, 90];
+  showDialog(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+      title: const Text('Default Focus Duration'),
+      children: options
+          .map(
+            (mins) => RadioListTile<int>(
+              title: Text('$mins minutes'),
+              value: mins,
+              groupValue: current,
+              activeColor: AppColors.primary,
+              onChanged: (val) {
+                if (val != null) {
+                  ref.read(settingsProvider.notifier).setFocusDuration(val);
+                }
+                Navigator.pop(ctx);
+              },
+            ),
+          )
+          .toList(),
+    ),
+  );
 }

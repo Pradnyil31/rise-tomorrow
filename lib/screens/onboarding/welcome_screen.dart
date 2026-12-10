@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/theme.dart';
 
@@ -19,10 +20,12 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   void initState() {
     super.initState();
     _ctrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 900));
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    );
     _fadeAnim = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
     _slideAnim = Tween<Offset>(
-      begin: const Offset(0, 0.12),
+      begin: const Offset(0, 0.08),
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic));
     _ctrl.forward();
@@ -43,9 +46,9 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
+              Color(0xFF4F46E5),
               Color(0xFF6366F1),
-              Color(0xFF8B5CF6),
-              Color(0xFFEC4899),
+              Color(0xFF7C3AED),
             ],
           ),
         ),
@@ -55,101 +58,94 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             child: SlideTransition(
               position: _slideAnim,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     const Spacer(flex: 2),
-                    // Icon / logo area
-                    Container(
-                      width: 100,
-                      height: 100,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                      child: const Icon(
-                        Icons.wb_sunny_rounded,
-                        size: 56,
-                        color: Colors.white,
+                    ClipOval(
+                      child: Image.asset(
+                        'assets/images/app_logo.jpg',
+                        width: 92,
+                        height: 92,
+                        fit: BoxFit.cover,
                       ),
                     ),
-                    const SizedBox(height: 32),
-
-                    // App name
+                    const SizedBox(height: 26),
                     const Text(
                       'Rise Tomorrow',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 36,
+                        fontSize: 34,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
-                        letterSpacing: -1,
+                        letterSpacing: -0.8,
                       ),
                     ),
-                    const SizedBox(height: 14),
-
-                    // Tagline
+                    const SizedBox(height: 10),
                     Text(
-                      'Build a Better Version of You\nBlock distractions. Manage tasks.\nTrack your growth.',
+                      'Build a Better Version of You',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.white.withOpacity(0.88),
-                        height: 1.6,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white.withValues(alpha: 0.9),
+                        height: 1.5,
                       ),
                     ),
                     const Spacer(flex: 2),
-
-                    // Feature pills
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      alignment: WrapAlignment.center,
+                    GridView.count(
+                      crossAxisCount: 2,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 2.35,
                       children: const [
-                        _FeaturePill(icon: Icons.timer_rounded, label: 'Pomodoro Timer'),
-                        _FeaturePill(icon: Icons.block_rounded, label: 'App Blocking'),
-                        _FeaturePill(icon: Icons.check_circle_outline_rounded, label: 'Task Manager'),
-                        _FeaturePill(icon: Icons.bar_chart_rounded, label: 'Analytics'),
+                        _FeatureBento(icon: Icons.timer_rounded, label: 'Focus Timer'),
+                        _FeatureBento(icon: Icons.shield_rounded, label: 'App Shield'),
+                        _FeatureBento(icon: Icons.task_alt_rounded, label: 'Smart Tasks'),
+                        _FeatureBento(icon: Icons.emoji_events_rounded, label: 'Focus Ranks'),
                       ],
                     ),
-                    const Spacer(flex: 1),
-
-                    // CTA
+                    const Spacer(flex: 2),
                     SizedBox(
                       width: double.infinity,
                       height: 54,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.white,
-                          foregroundColor: AppColors.primary,
+                          foregroundColor: AppColors.primaryDark,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
                           ),
                           textStyle: const TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                        onPressed: () => context.go('/onboarding/user-type'),
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          context.go('/onboarding/user-type');
+                        },
                         child: const Text('Get Started'),
                       ),
                     ),
-                    const SizedBox(height: 16),
-
-                    // Already have account
+                    const SizedBox(height: 12),
                     TextButton(
-                      onPressed: () => context.go('/login'),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        context.go('/login');
+                      },
                       child: Text(
                         'Already have an account? Sign In',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.85),
-                          fontWeight: FontWeight.w500,
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    const Spacer(flex: 1),
+                    const SizedBox(height: 8),
                   ],
                 ),
               ),
@@ -161,31 +157,34 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   }
 }
 
-class _FeaturePill extends StatelessWidget {
+class _FeatureBento extends StatelessWidget {
   final IconData icon;
   final String label;
-  const _FeaturePill({required this.icon, required this.label});
+  const _FeatureBento({required this.icon, required this.label});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.18),
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: Colors.white.withOpacity(0.3)),
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: Colors.white, size: 16),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+          Icon(icon, color: Colors.white, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],

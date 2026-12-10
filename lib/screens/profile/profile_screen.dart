@@ -58,7 +58,19 @@ class ProfileScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 32),
           const Divider(),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/settings'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.info_outline_rounded),
+            title: const Text('About Us', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/profile/about'),
+          ),
           ListTile(
             leading: const Icon(Icons.logout_rounded, color: AppColors.error),
             title: const Text('Sign Out', style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w600)),

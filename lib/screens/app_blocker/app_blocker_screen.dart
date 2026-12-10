@@ -1,5 +1,5 @@
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/theme.dart';
 import '../../providers/app_blocker_provider.dart';
@@ -31,9 +31,10 @@ class _AppBlockerScreenState extends ConsumerState<AppBlockerScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    // Refresh permissions when user returns from system Settings
+    // Refresh permissions & active state when user returns from system Settings
     if (state == AppLifecycleState.resumed) {
       ref.read(permissionsProvider.notifier).refresh();
+      ref.read(blockingProvider.notifier).syncActiveState();
     }
   }
 
@@ -48,19 +49,176 @@ class _AppBlockerScreenState extends ConsumerState<AppBlockerScreen>
     final notifier = ref.read(blockingProvider.notifier);
     final blocking = ref.read(blockingProvider);
     if (blocking.isActive) {
+      if (blocking.strictMode && blocking.hasStrictPin) {
+        final verified = await _showVerifyPinDialog();
+        if (!verified) return;
+      }
       await notifier.stopBlocking();
     } else {
       await notifier.startBlocking();
       _persistBlockedApps();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('🛡️ Focus mode enabled. Apps blocked!'),
+          SnackBar(
+            content: Text(blocking.strictMode
+                ? '🔒 Strict Focus mode enabled. Stay locked in!'
+                : '🛡️ Focus mode enabled. Apps blocked!'),
             backgroundColor: AppColors.success,
           ),
         );
       }
     }
+  }
+
+  Future<void> _handleStrictModeToggle(bool value) async {
+    final notifier = ref.read(blockingProvider.notifier);
+    final blocking = ref.read(blockingProvider);
+    if (blocking.isActive) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Stop blocking first before changing Strict Mode.'),
+            backgroundColor: AppColors.warning,
+          ),
+        );
+      }
+      return;
+    }
+    if (value && !blocking.hasStrictPin) {
+      final saved = await _showSetPinDialog();
+      if (!saved) return;
+    }
+    await notifier.setStrictMode(value);
+  }
+
+  Future<bool> _showSetPinDialog() async {
+    final pinCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String? error;
+
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocalState) => AlertDialog(
+          title: const Text('Set Strict Mode PIN'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Enter a 4+ digit PIN required to stop blocking during Strict Mode.',
+                style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: pinCtrl,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 8,
+                decoration: const InputDecoration(
+                  labelText: 'PIN (min 4 digits)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: confirmCtrl,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 8,
+                decoration: InputDecoration(
+                  labelText: 'Confirm PIN',
+                  border: const OutlineInputBorder(),
+                  errorText: error,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final p1 = pinCtrl.text.trim();
+                final p2 = confirmCtrl.text.trim();
+                if (p1.length < 4) {
+                  setLocalState(() => error = 'PIN must be at least 4 digits.');
+                  return;
+                }
+                if (p1 != p2) {
+                  setLocalState(() => error = 'PINs do not match.');
+                  return;
+                }
+                await ref.read(blockingProvider.notifier).setStrictPin(p1);
+                if (ctx.mounted) Navigator.pop(ctx, true);
+              },
+              child: const Text('Save PIN'),
+            ),
+          ],
+        ),
+      ),
+    );
+    pinCtrl.dispose();
+    confirmCtrl.dispose();
+    return result ?? false;
+  }
+
+  Future<bool> _showVerifyPinDialog() async {
+    final pinCtrl = TextEditingController();
+    String? error;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocalState) => AlertDialog(
+          title: const Text('Strict Mode Active 🔒'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Enter your Strict Mode PIN to stop blocking early.',
+                style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: pinCtrl,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Enter PIN',
+                  border: const OutlineInputBorder(),
+                  errorText: error,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final ok = await ref
+                    .read(blockingProvider.notifier)
+                    .verifyStrictPin(pinCtrl.text.trim());
+                if (ok) {
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } else {
+                  setLocalState(() => error = 'Incorrect PIN.');
+                }
+              },
+              child: const Text('Unlock & Stop'),
+            ),
+          ],
+        ),
+      ),
+    );
+    pinCtrl.dispose();
+    return result ?? false;
   }
 
   Future<void> _persistBlockedApps() async {
@@ -79,49 +237,165 @@ class _AppBlockerScreenState extends ConsumerState<AppBlockerScreen>
   Widget build(BuildContext context) {
     final perms = ref.watch(permissionsProvider);
     final blocking = ref.watch(blockingProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const tabLabels = ['Apps', 'Scheduled', 'Quick Block'];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('App Blocker'),
-        bottom: TabBar(
-          controller: _tab,
-          tabs: const [
-            Tab(text: 'Block Apps'),
-            Tab(text: 'Scheduled'),
-            Tab(text: 'Quick Block'),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // ─── Header & Segmented Pill Switcher ────────────────────────────
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'App Shield',
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: (blocking.strictMode ? AppColors.warning : AppColors.primary)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          blocking.strictMode ? '🔒 Iron Shield' : '🛡️ Standard',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: blocking.strictMode ? AppColors.warning : AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  AnimatedBuilder(
+                    animation: _tab,
+                    builder: (context, _) => Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? AppColors.surfaceDark
+                            : AppColors.surfaceVariant.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: List.generate(tabLabels.length, (i) {
+                          final selected = _tab.index == i;
+                          return Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                _tab.animateTo(i);
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? (isDark ? AppColors.primary : AppColors.surface)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(10),
+                                  boxShadow: selected && !isDark
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(alpha: 0.05),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  tabLabels[i],
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                    color: selected
+                                        ? (isDark ? Colors.white : AppColors.onSurface)
+                                        : const Color(0xFF6B7280),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: TabBarView(
+                controller: _tab,
+                children: [
+                  _BlockAppsTab(
+                    perms: perms,
+                    blocking: blocking,
+                    searchQuery: _searchQuery,
+                    onSearchChanged: (v) => setState(() => _searchQuery = v),
+                    onTogglePackage: (pkg) {
+                      HapticFeedback.selectionClick();
+                      ref.read(blockingProvider.notifier).togglePackage(pkg);
+                    },
+                    onToggleBlocking: _toggleBlocking,
+                    onToggleStrictMode: _handleStrictModeToggle,
+                    onChangePin: _showSetPinDialog,
+                  ),
+                  const _ScheduledTab(),
+                  _QuickBlockTab(
+                    onQuickBlock: (minutes) async {
+                      final perms = ref.read(permissionsProvider);
+                      final blocking = ref.read(blockingProvider);
+                      if (!perms.allGranted) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text('Please grant Usage Access and Overlay permissions first.'),
+                            backgroundColor: AppColors.warning,
+                          ));
+                        }
+                        return;
+                      }
+                      if (blocking.selectedPackages.isEmpty) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text('Please select at least one app to block.'),
+                            backgroundColor: AppColors.warning,
+                          ));
+                        }
+                        return;
+                      }
+                      final notifier = ref.read(blockingProvider.notifier);
+                      final started = await notifier.startBlocking(durationMinutes: minutes);
+                      if (started) {
+                        _persistBlockedApps();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text('🛡️ Blocking for $minutes minutes!'),
+                            backgroundColor: AppColors.success,
+                          ));
+                        }
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
           ],
-          indicatorColor: AppColors.primary,
-          labelColor: AppColors.primary,
-          unselectedLabelColor: Color(0xFF6B7280),
         ),
-      ),
-      body: TabBarView(
-        controller: _tab,
-        children: [
-          _BlockAppsTab(
-            perms: perms,
-            blocking: blocking,
-            searchQuery: _searchQuery,
-            onSearchChanged: (v) => setState(() => _searchQuery = v),
-            onTogglePackage: (pkg) =>
-                ref.read(blockingProvider.notifier).togglePackage(pkg),
-            onToggleBlocking: _toggleBlocking,
-          ),
-          _ScheduledTab(),
-          _QuickBlockTab(
-            onQuickBlock: (minutes) async {
-              final notifier = ref.read(blockingProvider.notifier);
-              await notifier.startBlocking();
-              _persistBlockedApps();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text('🛡️ Blocking for $minutes minutes!'),
-                  backgroundColor: AppColors.success,
-                ));
-              }
-            },
-          ),
-        ],
       ),
     );
   }
@@ -136,6 +410,8 @@ class _BlockAppsTab extends StatelessWidget {
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<String> onTogglePackage;
   final VoidCallback onToggleBlocking;
+  final ValueChanged<bool> onToggleStrictMode;
+  final VoidCallback onChangePin;
 
   const _BlockAppsTab({
     required this.perms,
@@ -144,6 +420,8 @@ class _BlockAppsTab extends StatelessWidget {
     required this.onSearchChanged,
     required this.onTogglePackage,
     required this.onToggleBlocking,
+    required this.onToggleStrictMode,
+    required this.onChangePin,
   });
 
   @override
@@ -186,12 +464,22 @@ class _BlockAppsTab extends StatelessWidget {
               border: Border.all(color: AppColors.success.withOpacity(0.4)),
             ),
             child: Row(
-              children: const [
-                Icon(Icons.shield_rounded, color: AppColors.success, size: 18),
-                SizedBox(width: 8),
-                Text('Focus mode is ACTIVE',
-                    style: TextStyle(
-                        color: AppColors.success, fontWeight: FontWeight.w600)),
+              children: [
+                Icon(
+                  blocking.strictMode ? Icons.lock_rounded : Icons.shield_rounded,
+                  color: AppColors.success,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  blocking.strictMode
+                      ? 'Strict Mode is ACTIVE 🔒'
+                      : 'Focus mode is ACTIVE',
+                  style: const TextStyle(
+                    color: AppColors.success,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ],
             ),
           ),
@@ -236,11 +524,11 @@ class _BlockAppsTab extends StatelessWidget {
                             CircleAvatar(
                               radius: 20,
                               backgroundColor:
-                                  AppColors.primary.withOpacity(0.1),
-                              child: app['icon'] != null
+                                  AppColors.primary.withValues(alpha: 0.1),
+                              child: (app['icon'] ?? AppBlockingService.getCachedIcon(pkg)) != null
                                   ? ClipOval(
                                       child: Image.memory(
-                                        app['icon'] as Uint8List,
+                                        (app['icon'] ?? AppBlockingService.getCachedIcon(pkg)) as Uint8List,
                                         width: 28,
                                         height: 28,
                                         fit: BoxFit.cover,
@@ -291,6 +579,59 @@ class _BlockAppsTab extends StatelessWidget {
                     );
                   },
                 ),
+        ),
+        // Strict Mode bar
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: blocking.strictMode
+                ? AppColors.warning.withValues(alpha: 0.1)
+                : Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: blocking.strictMode
+                  ? AppColors.warning.withValues(alpha: 0.4)
+                  : Theme.of(context).dividerColor.withValues(alpha: 0.2),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 20,
+                color: blocking.strictMode ? AppColors.warning : const Color(0xFF6B7280),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Strict Mode',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                    Text(
+                      blocking.strictMode
+                          ? 'No 5-min override • PIN required to stop'
+                          : 'Prevent early bypasses during focus',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
+                    ),
+                  ],
+                ),
+              ),
+              if (blocking.strictMode && !blocking.isActive)
+                TextButton(
+                  onPressed: onChangePin,
+                  child: const Text('PIN', style: TextStyle(fontSize: 12)),
+                ),
+              Switch(
+                value: blocking.strictMode,
+                activeThumbColor: AppColors.warning,
+                onChanged: blocking.isActive ? null : onToggleStrictMode,
+              ),
+            ],
+          ),
         ),
         // Bottom action bar
         Container(
