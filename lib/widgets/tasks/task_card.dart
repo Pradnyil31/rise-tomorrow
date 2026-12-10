@@ -121,9 +121,11 @@ class TaskCard extends StatelessWidget {
                               : null,
                           color: task.isCompleted
                               ? (isDark
-                                  ? AppColors.surfaceVariantDark
+                                  ? const Color(0xFF94A3B8)
                                   : const Color(0xFF9CA3AF))
-                              : null,
+                              : (isDark
+                                  ? AppColors.onSurfaceDark
+                                  : AppColors.onSurface),
                         ),
                       ),
                       if (task.description != null &&
@@ -133,9 +135,11 @@ class TaskCard extends StatelessWidget {
                           task.description!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: Color(0xFF6B7280),
+                            color: isDark
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF6B7280),
                           ),
                         ),
                       ],

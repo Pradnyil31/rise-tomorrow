@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../services/notification_service.dart';
 import '../services/timer_service.dart';
 import '../models/focus_session.dart';
 import 'sessions_provider.dart';
+import 'settings_provider.dart';
 
 final stopwatchProvider =
     ChangeNotifierProvider<StopwatchService>((ref) => StopwatchService());
@@ -9,7 +11,17 @@ final stopwatchProvider =
 final countdownProvider =
     ChangeNotifierProvider<CountdownTimerService>((ref) {
   final cd = CountdownTimerService();
+  final defaultMins = ref.read(settingsProvider).defaultFocusDuration;
+  cd.setDuration(defaultMins);
+
+  ref.listen(settingsProvider, (_, next) {
+    if (cd.phase == TimerPhase.idle) {
+      cd.setDuration(next.defaultFocusDuration);
+    }
+  });
+
   cd.onSessionCompleted = (duration) {
+    NotificationService().showTimerComplete();
     final session = FocusSession(
       id: '',
       userId: '',
@@ -31,6 +43,11 @@ final pomodoroProvider =
     ChangeNotifierProvider<PomodoroService>((ref) {
   final pom = PomodoroService();
   pom.onSessionCompleted = (duration, phase) {
+    NotificationService().showTimerComplete(
+      title: phase == PomodoroPhase.work
+          ? 'Deep Work complete! 🎉'
+          : 'Break over — ready to focus! 🎯',
+    );
     if (phase == PomodoroPhase.work) {
       final session = FocusSession(
         id: '',

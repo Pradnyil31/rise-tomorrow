@@ -5,6 +5,9 @@ import '../models/user_profile.dart';
 
 final authServiceProvider = Provider<AuthService>((ref) => AuthService());
 
+/// Selected user type during onboarding (used at registration)
+final selectedUserTypeProvider = StateProvider<UserType>((ref) => UserType.general);
+
 /// Stream of Firebase auth state changes
 final authStateProvider = StreamProvider<User?>((ref) {
   return ref.watch(authServiceProvider).authStateChanges;
